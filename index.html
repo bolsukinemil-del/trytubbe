@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TryTube - Prototype</title>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f0f0f;
+            --secondary-bg: #212121;
+            --accent-color: #ff0000;
+            --text-color: #ffffff;
+            --gray-text: #aaaaaa;
+            --border-color: #3f3f3f;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        /* --- Header --- */
+        header {
+            height: 56px;
+            background-color: var(--bg-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 16px;
+            position: fixed;
+            top: 0; width: 100%; z-index: 100;
+            box-sizing: border-box;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            font-weight: bold;
+            font-size: 20px;
+            color: white;
+            text-decoration: none;
+        }
+
+        .logo span { color: var(--accent-color); }
+
+        .search-bar {
+            display: flex;
+            background: #121212;
+            border: 1px solid var(--border-color);
+            border-radius: 40px;
+            padding: 0 15px;
+            width: 40%;
+        }
+
+        .search-bar input {
+            background: none; border: none; color: white;
+            padding: 8px; width: 100%; outline: none;
+        }
+
+        .icon-btn {
+            background: none; border: none; color: white;
+            font-size: 20px; cursor: pointer; margin-left: 15px;
+        }
+
+        /* --- Main Layout --- */
+        main { margin-top: 70px; padding: 20px; }
+
+        .card {
+            background: var(--secondary-bg);
+            border-radius: 12px; padding: 20px; margin-bottom: 20px;
+        }
+
+        .btn {
+            background: var(--accent-color);
+            color: white; border: none;
+            padding: 10px 20px; border-radius: 5px;
+            cursor: pointer; font-weight: bold;
+        }
+
+        .btn:disabled { background: #555; }
+
+        input, textarea {
+            width: 100%; background: #121212;
+            border: 1px solid var(--border-color);
+            color: white; padding: 10px; margin: 10px 0;
+            border-radius: 5px; box-sizing: border-box;
+        }
+
+        /* --- Components --- */
+        .verification-badge { color: #3ea6ff; margin-left: 5px; }
+
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .video-item {
+            background: #1e1e1e; border-radius: 8px; overflow: hidden;
+        }
+
+        .video-thumb {
+            width: 100%; height: 150px; background: #333;
+            object-fit: cover;
+        }
+
+        .video-info { padding: 10px; }
+
+        .modal {
+            display: none; position: fixed; z-index: 1000;
+            left: 0; top: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center; align-items: center;
+        }
+
+        #balance-display {
+            font-size: 18px; color: #2ecc71; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <a href="#" class="logo">Try<span>Tube</span></a>
+    
+    <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Поиск каналов...">
+        <button class="icon-btn" onclick="searchChannel()">🔍</button>
+    </div>
+
+    <div style="display: flex; align-items: center;">
+        <span id="balance-display">0 ₽</span>
+        <button class="icon-btn" id="bellBtn">🔔</button>
+        <button class="icon-btn" onclick="showSection('upload')">➕</button>
+        <button class="icon-btn" id="userBtn" onclick="showSection('profile')">👤</button>
+    </div>
+</header>
+
+<main id="app">
+    <div id="auth-section" class="card">
+        <h2>Вход / Регистрация</h2>
+        <input type="text" id="reg-nick" placeholder="Никнейм">
+        <input type="email" id="reg-email" placeholder="Email">
+        <textarea id="reg-desc" placeholder="Описание канала (необязательно)"></textarea>
+        <button class="btn" onclick="register()">Создать канал</button>
+    </div>
+
+    <div id="profile-section" style="display:none;">
+        <div class="card">
+            <h1 id="my-channel-name">Название <span id="my-verify"></span></h1>
+            <p id="my-channel-desc"></p>
+            <div id="my-stats">Подписчиков: 0</div>
+            <hr>
+            <h3>Монетизация и Трафик</h3>
+            <p>Ваш уровень трафика: <span id="traffic-lvl">1</span></p>
+            <button class="btn" id="up-traffic-btn" onclick="upgradeTraffic()">Улучшить до уровня 2 (3500 ₽)</button>
+            <button class="btn" onclick="showSection('verify-apply')">Подать на верификацию (8000 ₽)</button>
+        </div>
+        <h3>Мои видео</h3>
+        <div class="video-grid" id="my-videos"></div>
+    </div>
+
+    <div id="upload-section" class="card" style="display:none;">
+        <h2>Загрузить видео</h2>
+        <input type="text" id="v-title" placeholder="Название видео">
+        <input type="text" id="v-thumb" placeholder="Ссылка на обложку (URL)">
+        <textarea id="v-desc" placeholder="Описание"></textarea>
+        <button class="btn" onclick="uploadVideo()">Опубликовать</button>
+    </div>
+
+    <div id="search-results" class="card" style="display:none;">
+        <h2 id="search-title">Результаты поиска</h2>
+        <div id="search-content"></div>
+    </div>
+
+    <div id="verify-apply-section" class="card" style="display:none;">
+        <h2>Заявка на верификацию</h2>
+        <textarea id="verify-reason" placeholder="Почему вы заслужили галочку?"></textarea>
+        <button class="btn" onclick="submitVerification()">Отправить за 8000 ₽</button>
+    </div>
+</main>
+
+<div id="admin-modal" class="modal">
+    <div class="card" style="width: 80%; max-width: 600px;">
+        <h2>Панель управления верификацией</h2>
+        <div id="admin-list">Нет новых заявок.</div>
+        <button class="btn" onclick="closeModal('admin-modal')">Закрыть</button>
+    </div>
+</div>
+
+<div id="notif-modal" class="modal">
+    <div class="card">
+        <h2 id="notif-title">Уведомление</h2>
+        <p id="notif-text"></p>
+        <button class="btn" onclick="closeModal('notif-modal')">Ок</button>
+    </div>
+</div>
+
+<script>
+// --- КОНФИГУРАЦИЯ FIREBASE ---
+const firebaseConfig = {
+    databaseURL: "https://trytube-eb4be-default-rtdb.firebaseio.com"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// --- ПЕРЕМЕННЫЕ СОСТОЯНИЯ ---
+let currentUser = null;
+let bellClicks = 0;
+
+// --- ЛОГИКА РЕГИСТРАЦИИ ---
+function register() {
+    const nick = document.getElementById('reg-nick').value;
+    const email = document.getElementById('reg-email').value;
+    const desc = document.getElementById('reg-desc').value;
+
+    if(!nick || !email) return alert("Заполните поля!");
+
+    const userData = {
+        nick, email, desc,
+        subscribers: 0,
+        balance: 0,
+        trafficLvl: 1,
+        isVerified: false,
+        pendingVerify: false,
+        notifications: ""
+    };
+
+    db.ref('users/' + nick).set(userData).then(() => {
+        currentUser = userData;
+        localStorage.setItem('tubeUser', nick);
+        initUser();
+    });
+}
+
+// --- ИНИЦИАЛИЗАЦИЯ ---
+function initUser() {
+    const savedNick = localStorage.getItem('tubeUser');
+    if (savedNick) {
+        db.ref('users/' + savedNick).on('value', (snapshot) => {
+            currentUser = snapshot.val();
+            updateUI();
+            checkNotifications();
+        });
+        showSection('profile');
+        startTrafficInterval();
+    }
+}
+
+function updateUI() {
+    if(!currentUser) return;
+    document.getElementById('balance-display').innerText = currentUser.balance + ' ₽';
+    document.getElementById('my-channel-name').innerHTML = currentUser.nick + (currentUser.isVerified ? '<span class="verification-badge">✔️</span>' : '');
+    document.getElementById('my-channel-desc').innerText = currentUser.desc;
+    document.getElementById('my-stats').innerText = `Подписчиков: ${currentUser.subscribers}`;
+    document.getElementById('traffic-lvl').innerText = currentUser.trafficLvl;
+    
+    const upBtn = document.getElementById('up-traffic-btn');
+    if(currentUser.trafficLvl == 1) upBtn.innerText = "Улучшить до уровня 2 (3500 ₽)";
+    else if(currentUser.trafficLvl == 2) upBtn.innerText = "Улучшить до уровня 3 (10000 ₽)";
+    else upBtn.style.display = 'none';
+
+    loadMyVideos();
+}
+
+// --- ВИДЕО ---
+function uploadVideo() {
+    const title = document.getElementById('v-title').value;
+    const thumb = document.getElementById('v-thumb').value || 'https://via.placeholder.com/300x150';
+    const desc = document.getElementById('v-desc').value;
+
+    const videoData = {
+        owner: currentUser.nick,
+        title, thumb, desc,
+        views: 0, likes: 0, dislikes: 0,
+        timestamp: Date.now()
+    };
+
+    db.ref('videos').push(videoData);
+    alert("Видео опубликовано!");
+    showSection('profile');
+}
+
+function loadMyVideos() {
+    db.ref('videos').orderByChild('owner').equalTo(currentUser.nick).once('value', (snap) => {
+        const grid = document.getElementById('my-videos');
+        grid.innerHTML = '';
+        snap.forEach(child => {
+            const v = child.val();
+            grid.innerHTML += `
+                <div class="video-item">
+                    <img src="${v.thumb}" class="video-thumb">
+                    <div class="video-info">
+                        <strong>${v.title}</strong><br>
+                        <small>👁️ ${v.views}  👍 ${v.likes}</small>
+                    </div>
+                </div>
+            `;
+        });
+    });
+}
+
+// --- ТРАФИК И МОНЕТИЗАЦИЯ ---
+function startTrafficInterval() {
+    setInterval(() => {
+        if(!currentUser) return;
+
+        db.ref('videos').orderByChild('owner').equalTo(currentUser.nick).once('value', (snap) => {
+            let totalNewViews = 0;
+            let totalNewSubs = 0;
+
+            snap.forEach(child => {
+                let v = child.val();
+                let vIncr = { views: 0, likes: 0 };
+                
+                if(currentUser.trafficLvl == 1) {
+                    vIncr.views = Math.floor(Math.random() * 6) + 10;
+                    vIncr.likes = Math.floor(Math.random() * 6) + 5;
+                    totalNewSubs += Math.floor(Math.random() * 3) + 1;
+                } else if(currentUser.trafficLvl == 2) {
+                    vIncr.views = Math.floor(Math.random() * 11) + 20;
+                    vIncr.likes = Math.floor(Math.random() * 6) + 10;
+                    totalNewSubs += Math.floor(Math.random() * 4) + 5;
+                } else if(currentUser.trafficLvl == 3) {
+                    vIncr.views = Math.floor(Math.random() * 31) + 45;
+                    vIncr.likes = Math.floor(Math.random() * 16) + 20;
+                    totalNewSubs += Math.floor(Math.random() * 6) + 10;
+                }
+
+                totalNewViews += vIncr.views;
+                db.ref('videos/' + child.key).update({
+                    views: v.views + vIncr.views,
+                    likes: v.likes + vIncr.likes
+                });
+            });
+
+            if(totalNewViews > 0) {
+                db.ref('users/' + currentUser.nick).update({
+                    balance: currentUser.balance + (totalNewViews * 15),
+                    subscribers: currentUser.subscribers + totalNewSubs
+                });
+            }
+        });
+    }, 10000);
+}
+
+function upgradeTraffic() {
+    let cost = currentUser.trafficLvl == 1 ? 3500 : 10000;
+    let time = currentUser.trafficLvl == 1 ? 30 : 60; // минут
+
+    if(currentUser.balance >= cost) {
+        db.ref('users/' + currentUser.nick).update({ balance: currentUser.balance - cost });
+        alert(`Начато улучшение! Подождите ${time} мин.`);
+        setTimeout(() => {
+            db.ref('users/' + currentUser.nick).update({ trafficLvl: currentUser.trafficLvl + 1 });
+            alert("Трафик улучшен!");
+        }, time * 60 * 1000);
+    } else {
+        alert("Недостаточно денег!");
+    }
+}
+
+// --- ВЕРИФИКАЦИЯ ---
+function submitVerification() {
+    if(currentUser.balance < 8000) return alert("Нужно 8000 ₽");
+    const reason = document.getElementById('verify-reason').value;
+    
+    db.ref('verifyRequests/' + currentUser.nick).set({
+        nick: currentUser.nick,
+        reason: reason,
+        status: 'pending'
+    });
+
+    db.ref('users/' + currentUser.nick).update({ 
+        balance: currentUser.balance - 8000,
+        pendingVerify: true 
+    });
+    
+    alert("Заявка отправлена!");
+    showSection('profile');
+}
+
+// --- СЕКРЕТНАЯ ПАНЕЛЬ ---
+document.getElementById('bellBtn').onclick = () => {
+    bellClicks++;
+    if(bellClicks >= 3) {
+        bellClicks = 0;
+        const code = prompt("Введите секретный код:");
+        if(code === "201305") {
+            document.getElementById('admin-modal').style.display = 'flex';
+            loadAdminRequests();
+        }
+    }
+};
+
+function loadAdminRequests() {
+    db.ref('verifyRequests').on('value', snap => {
+        const list = document.getElementById('admin-list');
+        list.innerHTML = '';
+        snap.forEach(child => {
+            const req = child.val();
+            if(req.status === 'pending') {
+                list.innerHTML += `
+                    <div style="border-bottom: 1px solid #444; padding: 10px;">
+                        <p><strong>${req.nick}</strong>: ${req.reason}</p>
+                        <button onclick="adminAction('${req.nick}', true)">Принять</button>
+                        <button onclick="adminAction('${req.nick}', false)">Отклонить</button>
+                    </div>
+                `;
+            }
+        });
+    });
+}
+
+function adminAction(nick, approve) {
+    const message = prompt(approve ? "Текст поздравления:" : "Причина отказа:");
+    if(approve) {
+        db.ref('users/' + nick).update({ isVerified: true, notifications: "Поздравляем! " + message });
+    } else {
+        db.ref('users/' + nick).once('value', s => {
+            db.ref('users/' + nick).update({ 
+                balance: s.val().balance + 8000, 
+                notifications: "Отказ: " + message + ". Деньги возвращены." 
+            });
+        });
+    }
+    db.ref('verifyRequests/' + nick).remove();
+}
+
+function checkNotifications() {
+    if(currentUser.notifications) {
+        document.getElementById('notif-text').innerText = currentUser.notifications;
+        document.getElementById('notif-modal').style.display = 'flex';
+        db.ref('users/' + currentUser.nick).update({ notifications: "" });
+    }
+}
+
+// --- ПОИСК ---
+function searchChannel() {
+    const query = document.getElementById('searchInput').value;
+    db.ref('users/' + query).once('value', s => {
+        const res = document.getElementById('search-content');
+        showSection('search-results');
+        if(s.exists()) {
+            const u = s.val();
+            res.innerHTML = `
+                <div class="card">
+                    <h3>${u.nick} ${u.isVerified ? '✔️' : ''}</h3>
+                    <p>Подписчиков: ${u.subscribers}</p>
+                    <p>${u.desc}</p>
+                    <button class="btn" onclick="alert('Подписка оформлена!')">Подписаться</button>
+                </div>
+            `;
+        } else {
+            res.innerHTML = "Канал не найден.";
+        }
+    });
+}
+
+// --- ВСПОМОГАТЕЛЬНОЕ ---
+function showSection(id) {
+    document.querySelectorAll('main > div').forEach(div => div.style.display = 'none');
+    document.getElementById(id + '-section').style.display = 'block';
+    if(id === 'search-results') document.getElementById('search-results').style.display = 'block';
+}
+
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+// Запуск при загрузке
+initUser();
+</script>
+</body>
+</html>
